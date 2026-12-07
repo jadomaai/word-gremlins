@@ -13,7 +13,7 @@ function shuffleSeed(a, seed) { const r = seeded(seed); a = a.slice(); for (let 
 
 /* ---------- state ---------- */
 let S, LIST = [], BY = {}, view = 'home', sess = null, boss = null, curQ = null, installEvt = null;
-const defaults = () => ({ v: 1, settings: { batch: 6, speak: true, rate: 0.85, sound: true, custom: '', extra: [], checks: 3 }, unlocked: 6, batchStart: 0, bossReady: false, champion: false, words: {}, rules: {}, streak: { last: '', count: 0 }, stars: 0 });
+const defaults = () => ({ v: 1, settings: { batch: 6, speak: true, rate: 0.85, sound: true, custom: '', extra: [], checks: 3 }, unlocked: 6, batchStart: 0, bossReady: false, champion: false, words: {}, rules: {}, tests: [], streak: { last: '', count: 0 }, stars: 0 });
 function load() {
   try { const r = localStorage.getItem(KEY); S = Object.assign(defaults(), r ? JSON.parse(r) : {}); } catch (e) { S = defaults(); }
   S.settings = Object.assign(defaults().settings, S.settings || {});
@@ -91,6 +91,7 @@ function shell(inner, tab) {
 const TABS = [['home', '🎮 Play'], ['lab', '🧪 Lab'], ['glow', '✨ Sentences'], ['shelf', '🏆 Shelf'], ['settings', '⚙️ Settings']];
 let glowFrame = null;
 function go(v) {
+  if (view === 'voice') voiceStop();
   if (view === 'glow' && v !== 'glow') { load(); buildList(); updateBoss(); } // pick up stars and check-ups earned in Sentences
   if (v !== 'glow') save();
   view = v; render();
@@ -100,7 +101,7 @@ function showGlow(on) {
   if (glowFrame) glowFrame.style.display = on ? 'block' : 'none';
 }
 function glowView() { shell('', 'glow'); }
-function render() { ({ home, shelf, settings, lab: labView, glow: glowView })[view](); window.scrollTo(0, 0); }
+function render() { ({ home, shelf, settings, lab: labView, glow: glowView, wtest: wtSetup, voice: voiceView })[view](); window.scrollTo(0, 0); }
 const app = document.getElementById('app');
 
 /* ---------- home ---------- */
@@ -128,10 +129,11 @@ function home() {
    <p class="mute center" style="margin:8px 0 0">●●● = 3 days correct = tamed</p>
    ${cta}
    ${(() => { const due = rulesDue(); return due.length ? `<button class="btn" data-go="lab">👻 Lab: ${due.length} rule check-up${due.length > 1 ? 's' : ''} due</button>` : `<button class="btn" data-go="lab">🧪 Lab: spelling, punctuation &amp; grammar</button>`; })()}
+   <button class="btn" data-a="wtest">📝 Written test (for a grown-up)</button>
    <details class="card"><summary>How it works</summary>
     <p>Each gremlin is a word. Train it through four rounds: <b>peek &amp; build</b>, <b>ghost letters</b>, <b>spot the saboteur</b>, and <b>listen &amp; write</b>.</p>
     <p>Spell it right from memory on <b>3 different days</b> and it's tamed. Tame the whole batch, beat the boss, and the next batch unlocks. Tamed gremlins sometimes ambush you later to check you still know them!</p><p>In <b>✨ Sentences</b>, use gremlin words in your own sentences, spelled from memory, for bonus stars. A tamed word spelled right there counts as a check-up.</p><p>Words learned with <b>flashcards</b> can be added in Settings. They count as tamed and join the check-ups.</p></details>`, 'home');
-  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ daily: () => startSession('daily'), checkup: () => startSession('checkup'), practice: () => startSession('practice'), boss: startBoss })[b.dataset.a]());
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ wtest: () => { view = 'wtest'; render(); }, daily: () => startSession('daily'), checkup: () => startSession('checkup'), practice: () => startSession('practice'), boss: startBoss })[b.dataset.a]());
 }
 
 /* ---------- shelf ---------- */
@@ -158,7 +160,7 @@ function settings() {
    <h3>🃏 Flashcard words</h3>
    <div class="card"><p class="sub">Words already learned with flashcards. They count as tamed straight away and turn up in check-ups to make sure they stick. Type or paste them (one per line, or separated by commas), or upload a text or CSV file. Words that aren't on the list are added to it.</p>
     <textarea id="flashIn" placeholder="necessary, rhythm, yacht" spellcheck="false"></textarea>
-    <div class="row"><button class="btn small primary" id="flashAdd">Add as tamed</button><label class="btn small" style="text-align:center">📄 Upload file<input type="file" id="flashFile" accept=".txt,.csv,text/plain,text/csv" hidden></label></div>
+    <div class="row"><button class="btn small primary" id="flashAdd">Add as tamed</button><button class="btn small" id="voiceGo">🎤 Say them</button><label class="btn small" style="text-align:center">📄 Upload file<input type="file" id="flashFile" accept=".txt,.csv,text/plain,text/csv" hidden></label></div>
     <div id="flashMsg" class="note" style="font-weight:700;margin:6px 0"></div>
     <div class="field"><label for="sChecks">Check-ups per day</label><input type="number" id="sChecks" min="0" max="10" value="${s.checks}"></div>
     ${flashList()}</div>
@@ -180,6 +182,7 @@ function settings() {
   $('#flashAdd').onclick = () => { const r = importFlash($('#flashIn').value); $('#flashIn').value = ''; showFlash(r); };
   $('#flashFile').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(txt => showFlash(importFlash(txt))); };
   wireFlashList();
+  $('#voiceGo').onclick = () => { view = 'voice'; render(); };
   $('#testVoice').onclick = () => speak('necessary');
   if ($('#inst')) $('#inst').onclick = () => installEvt.prompt();
   $('#saveList').onclick = () => { s.custom = $('#custom').value; resetBatches(); save(); view = 'home'; render(); };
@@ -843,6 +846,346 @@ function labEnd() {
   if (fx) confetti([p.emoji, '⭐', '🎉']);
   $('#again').onclick = () => L.mode === 'train' && L.score < TRAIN_PASS ? startLab(p.id, 'train') : packIntro(p.id);
   $('#hm').onclick = () => { view = 'lab'; render(); };
+}
+
+/* ---------- written test: dictation & own-sentence prompts ---------- */
+const DICT1 = {
+  accommodate: 'The hotel can [accommodate] forty guests.', accompany: 'Will you [accompany] me to the shop?', according: '[According] to the map, the cave is close by.',
+  achieve: 'You can [achieve] a lot if you keep practising.', aggressive: 'The [aggressive] goose chased us across the field.', amateur: 'My uncle is an [amateur] photographer.',
+  ancient: 'We explored an [ancient] temple.', apparent: 'It was [apparent] that the dog had eaten the cake.', appreciate: 'I really [appreciate] your help.',
+  attached: 'A label was [attached] to the parcel.', available: 'Tickets are [available] at the door.', average: 'The [average] score was seven.',
+  awkward: 'There was an [awkward] silence.', bargain: 'The jacket was a real [bargain].', bruise: 'She had a purple [bruise] on her knee.',
+  category: 'Which [category] does a whale belong to?', cemetery: 'An old [cemetery] lay behind the church.', committee: 'The school council is a kind of [committee].',
+  communicate: 'Dolphins [communicate] with clicks and whistles.', community: 'Our [community] planted trees in the park.', competition: 'She won first prize in the [competition].',
+  conscience: 'My [conscience] told me to own up.', conscious: 'He was [conscious] of everyone staring at him.', controversy: 'The new rule caused a lot of [controversy].',
+  convenience: 'Please reply at your [convenience].', correspond: 'Pen pals [correspond] by letter.', criticise: 'It is easy to [criticise] other people.',
+  curiosity: 'The kitten’s [curiosity] got it into trouble.', definite: 'We need a [definite] answer by Friday.', desperate: 'The [desperate] explorers searched for water.',
+  determined: 'She was [determined] to finish the race.', develop: 'Tadpoles [develop] into frogs.', dictionary: 'Look up the word in a [dictionary].',
+  disastrous: 'The picnic was [disastrous] because of the rain.', embarrass: 'Please don’t [embarrass] me in front of my friends.', environment: 'We must look after the [environment].',
+  equip: 'The coach will [equip] the team with new kit.', especially: 'I love fruit, [especially] mangoes.', exaggerate: 'Don’t [exaggerate] the size of the fish!',
+  excellent: 'That was an [excellent] story.', existence: 'Dinosaurs went out of [existence] long ago.', explanation: 'The teacher gave a clear [explanation].',
+  familiar: 'The song sounded [familiar].', foreign: 'Can you speak a [foreign] language?', forty: 'There are [forty] children in the choir.',
+  frequently: 'It [frequently] rains in November.', government: 'The [government] announced a new law.', guarantee: 'I [guarantee] you will enjoy this book.',
+  harass: 'Please don’t [harass] the ducks.', hindrance: 'The heavy bag was a [hindrance] on the walk.', identity: 'The spy kept his real [identity] secret.',
+  immediate: 'We need an [immediate] reply.', individual: 'Every [individual] gets a vote.', interfere: 'Please don’t [interfere] with my experiment.',
+  interrupt: 'It is rude to [interrupt] someone.', language: 'French is a beautiful [language].', leisure: 'Reading is my favourite [leisure] activity.',
+  lightning: '[Lightning] flashed across the sky.', marvellous: 'We had a [marvellous] holiday.', mischievous: 'The [mischievous] monkey stole a banana.',
+  muscle: 'He pulled a [muscle] in his leg.', necessary: 'Is it [necessary] to bring a coat?', neighbour: 'Our [neighbour] has a noisy parrot.',
+  nuisance: 'The wasp was a real [nuisance].', occupy: 'This puzzle will [occupy] us for hours.', occur: 'Storms often [occur] in autumn.',
+  opportunity: 'This is a great [opportunity] to learn.', parliament: 'Laws are made in [parliament].', persuade: 'I tried to [persuade] Mum to buy a puppy.',
+  physical: 'Rugby is a very [physical] sport.', prejudice: 'We should never judge people with [prejudice].', privilege: 'It is a [privilege] to meet the author.',
+  profession: 'Nursing is a caring [profession].', programme: 'My favourite [programme] is on tonight.', pronunciation: 'Check the [pronunciation] of the word.',
+  queue: 'We waited in a long [queue].', recognise: 'I didn’t [recognise] you in that hat!', recommend: 'I [recommend] the chocolate cake.',
+  relevant: 'Only include the [relevant] facts.', restaurant: 'We ate pizza at a [restaurant].', rhyme: 'Can you think of a word that will [rhyme] with cat?',
+  rhythm: 'Clap along to the [rhythm].', sacrifice: 'The knight made a brave [sacrifice].', secretary: 'The [secretary] answered the phone.',
+  shoulder: 'The parrot sat on his [shoulder].', signature: 'Write your [signature] at the bottom.', sincere: 'Please accept my [sincere] apology.',
+  soldier: 'The [soldier] marched in the parade.', stomach: 'My [stomach] rumbled loudly.', sufficient: 'We have [sufficient] food for the trip.',
+  suggest: 'Can I [suggest] a better idea?', symbol: 'A heart is a [symbol] of love.', system: 'The solar [system] has eight planets.',
+  temperature: 'The [temperature] dropped below zero.', thorough: 'Give your room a [thorough] tidy.', twelfth: 'It was her [twelfth] birthday.',
+  variety: 'The shop sells a [variety] of sweets.', vegetable: 'A carrot is a [vegetable].', vehicle: 'A tractor is a farm [vehicle].', yacht: 'The [yacht] sailed into the harbour.'
+};
+const DICT_MULTI = [
+  'The [ancient] [cemetery] was [especially] spooky at night.', 'Our [neighbour] was [determined] to win the [competition].', 'The [mischievous] puppy was a real [nuisance].',
+  'It is [necessary] to check the [temperature] every day.', '[Lightning] struck the [yacht] during the storm.', 'The [restaurant] was [excellent] and a real [bargain].',
+  'Can you [recommend] a good [dictionary]?', 'The [soldier] hurt his [shoulder].', 'I [appreciate] your [sincere] [explanation].',
+  'The [committee] tried to [persuade] the [government].', 'The band kept a steady [rhythm] for the whole [programme].', 'A [foreign] [vehicle] was parked outside.',
+  'She wrote her [signature] with a [marvellous] golden pen.', 'The [aggressive] dog gave me a nasty [bruise].', 'The menu had a [variety] of food, [especially] pasta.',
+  '[According] to the [secretary], the meeting will [occur] at noon.', 'The [individual] with the best [pronunciation] wins.', 'It was [apparent] that the [amateur] was nervous.',
+  'Please don’t [interrupt] or [interfere]!', 'Every [vegetable] is good for your [stomach].', 'This is our [twelfth] trip to the castle.',
+  'We did a [thorough] survey of the school [environment].', 'It would [embarrass] me if you [exaggerate].', 'A fallen tree was a [hindrance] to the [desperate] explorers.',
+  'The [community] has a [definite] plan.', '[Forty] people took part in the [physical] challenge.', 'I [frequently] feel [awkward] at parties.',
+  'A trailer was [attached] to the farm [vehicle].', 'Please [accompany] me to [parliament].', 'It is a [privilege] to have so much [leisure] time.',
+  'The [familiar] [symbol] was painted on the door.', 'My [conscience] made me [suggest] a fairer plan.', 'Is the new [system] [available] yet?',
+  'What is the [average] [temperature] in July?', 'We need to [develop] a better [system].', 'Can you [recognise] the [rhyme]?',
+  'I felt an [immediate] pain in my [muscle].', 'The hotel can [accommodate] every [individual].', 'The [controversy] was [disastrous] for the team.',
+  'Who will [occupy] the [twelfth] seat?', 'This is your [opportunity] to [achieve] something [marvellous].', 'The [sacrifice] made by the [soldier] was remembered.',
+  'We [guarantee] you will [appreciate] this [bargain].', 'I [correspond] with a pen pal in a [foreign] country.', 'He was [conscious] of the [prejudice] against him.',
+  'The thief’s [identity] was a mystery to the whole [community].', 'It is [necessary] to [equip] the team properly.', 'It is wrong to [harass] anyone.',
+  'Our [neighbour] works for the [government].', 'The [category] with the most entries was [relevant] to science.', 'My [curiosity] about [ancient] Egypt keeps growing.',
+  'Dolphins [communicate] in a [language] of clicks.', 'The [cemetery] is beside the [restaurant].', 'Is it [sufficient] to [criticise] without an [explanation]?',
+  'The [existence] of the [queue] surprised us.', 'A doctor is a [profession] that needs [sufficient] training.'
+];
+const wtTargets = s => [...s.matchAll(/\[(.+?)\]/g)].map(m => m[1].toLowerCase());
+const wtPlain = s => s.replace(/[\[\]]/g, '');
+const wtBold = s => esc(s).replace(/\[(.+?)\]/g, '<b>$1</b>');
+const WT_MODES = {
+  dict1: { name: 'Dictation: one word per sentence', short: 'Dictation ×1', note: 'Read each sentence aloud. She writes the whole sentence.' },
+  dict2: { name: 'Dictation: 2 or 3 words per sentence', short: 'Dictation ×2–3', note: 'Harder: two or three gremlin words in each sentence.' },
+  own: { name: 'Her own sentences', short: 'Own sentences', note: 'Say the words (not the spelling). She writes her own sentence using all of them.' }
+};
+let wt = null;
+function wtPool() { return LIST.filter((w, i) => i < S.unlocked || P(w).mastered || P(w).flash); }
+function wtPick(n) {
+  const pool = wtPool(), tamed = shuffle(pool.filter(w => P(w).mastered)).sort((a, b) => (P(a).lastSeen || '').localeCompare(P(b).lastSeen || '')), training = shuffle(pool.filter(w => !P(w).mastered));
+  const half = Math.ceil(n / 2), out = tamed.slice(0, half).concat(training.slice(0, n - Math.min(half, tamed.length)));
+  shuffle(pool).forEach(w => { if (out.length < n && !out.includes(w)) out.push(w); });
+  return out.slice(0, n).map(w => w.word);
+}
+function wtBuild(mode, n, group) {
+  const pool = new Set(wtPool().map(w => w.word)), items = [];
+  if (mode === 'dict1') {
+    wtPick(n).forEach(w => items.push({ s: DICT1[w] || `[${w}]`, t: [w], bare: !DICT1[w] }));
+  } else if (mode === 'dict2') {
+    const want = new Set(wtPick(n)), ok = DICT_MULTI.filter(s => wtTargets(s).every(t => pool.has(t)));
+    const used = new Set(), ranked = shuffle(ok).sort((a, b) => wtTargets(b).filter(t => want.has(t)).length - wtTargets(a).filter(t => want.has(t)).length);
+    for (const s of ranked) { if (used.size >= n) break; const t = wtTargets(s); if (t.some(x => used.has(x))) continue; t.forEach(x => used.add(x)); items.push({ s, t }); }
+    if (used.size < n) wtPick(n * 2).filter(w => !used.has(w)).slice(0, n - used.size).forEach(w => { used.add(w); items.push({ s: DICT1[w] || `[${w}]`, t: [w], bare: !DICT1[w] }); });
+  } else {
+    const words = wtPick(n);
+    for (let i = 0; i < words.length; i += group) { const t = words.slice(i, i + group); items.push({ s: t.map(w => `[${w}]`).join(' · '), t, own: true }); }
+  }
+  return shuffle(items);
+}
+function wtWords() { return [...new Set(wt.items.flatMap(it => it.t))]; }
+function wtSay(it) {
+  if (it.own) return it.t.join('. ');
+  return wtPlain(it.s);
+}
+function wtSetup() {
+  const pool = wtPool(), last = (S.tests || []).slice(-3).reverse();
+  const m = (wt && wt.mode) || 'dict1', n = (wt && wt.n) || 10, g = (wt && wt.group) || 2;
+  shell(`<h1>📝 Written test</h1><p class="sub">For a grown-up to run. She writes on paper; you mark it here, and any missed words go back into training.</p>
+   <div class="card"><b>Type of test</b>
+    ${Object.entries(WT_MODES).map(([k, v]) => `<label class="wtopt"><input type="radio" name="wtm" value="${k}" ${k === m ? 'checked' : ''}><span><b>${v.name}</b><br><span class="mute">${v.note}</span></span></label>`).join('')}
+    <div class="field" id="grpRow" style="display:${m === 'own' ? 'flex' : 'none'}"><label for="wtG">Words per sentence</label><select id="wtG">${[1, 2, 3].map(x => `<option ${x === g ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    <div class="field"><label for="wtN">Number of words</label><select id="wtN">${[5, 8, 10, 12, 15].map(x => `<option ${x === n ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    <p class="sub" style="margin:4px 0 0">Words come from her current batch, words still in training and tamed words, with tamed words that haven't been checked for a while first. ${pool.length} words available.</p></div>
+   <button class="btn primary" id="wtGo" ${pool.length ? '' : 'disabled'}>Make the test</button>
+   ${last.length ? `<h3>Recent tests</h3>${last.map(r => `<div class="card"><b>${r.date}</b> · ${esc(WT_MODES[r.mode] ? WT_MODES[r.mode].short : r.mode)} · ${r.total - r.wrong.length}/${r.total} right${r.wrong.length ? `<div class="reveal" style="margin-top:6px">${r.wrong.map(w => `<span class="chip">✗ ${esc(w)}</span>`).join('')}</div>` : ''}</div>`).join('')}` : ''}`, 'home');
+  document.querySelectorAll('[name=wtm]').forEach(r => r.onchange = () => { $('#grpRow').style.display = document.querySelector('[name=wtm]:checked').value === 'own' ? 'flex' : 'none'; });
+  $('#wtGo').onclick = () => {
+    const mode = document.querySelector('[name=wtm]:checked').value, n2 = +$('#wtN').value, g2 = +$('#wtG').value;
+    wt = { mode, n: n2, group: g2, items: wtBuild(mode, n2, g2), i: 0, hide: false };
+    wtPreview();
+  };
+}
+function wtPreview() {
+  const M = WT_MODES[wt.mode];
+  app.innerHTML = `<main><div class="top"><button class="x" id="back" aria-label="Back">←</button><div class="meta">📝 ${M.short}<br>${wt.items.length} ${wt.mode === 'own' ? 'prompts' : 'sentences'} · ${wtWords().length} words</div><div></div></div>
+   <div class="card wtlist"><p class="sub">${M.note} Only the <b>bold</b> words are marked for spelling.</p><ol>${wt.items.map(it => `<li>${wtBold(it.s)}</li>`).join('')}</ol></div>
+   <button class="btn primary" id="run">▶ Run it on screen</button>
+   <button class="btn" id="print">🖨 Print her sheet and the answer key</button>
+   <p class="mute center" style="font-size:14px;margin:-4px 0 6px">If nothing happens, printing is blocked here. It works in the installed app, or copy the answer key instead.</p>
+   <button class="btn" id="copy">📋 Copy the answer key</button>
+   <button class="btn" id="mark">✔ Mark the test</button>
+   <button class="btn ghost" id="redo">🔄 Different words</button>
+   <textarea id="copyBox" hidden readonly></textarea>
+   <div id="printArea" class="printonly">${wtPrintHTML()}</div></main>`;
+  window.scrollTo(0, 0);
+  $('#back').onclick = () => wtSetup();
+  $('#redo').onclick = () => { wt.items = wtBuild(wt.mode, wt.n, wt.group); wtPreview(); };
+  $('#run').onclick = () => { wt.i = 0; wtRun(); };
+  $('#mark').onclick = wtMark;
+  $('#print').onclick = () => { try { window.print(); } catch (e) { } };
+  $('#copy').onclick = () => {
+    const txt = `Written test (${M.short}), ${today()}\n` + wt.items.map((it, k) => `${k + 1}. ${wtPlain(it.s)}`).join('\n') + `\n\nWords marked: ${wtWords().join(', ')}`;
+    const box = $('#copyBox'); box.hidden = false; box.value = txt; box.select();
+    try { navigator.clipboard.writeText(txt).then(() => { $('#copy').textContent = '✔ Copied'; }); } catch (e) { }
+  };
+}
+function wtPrintHTML() {
+  const M = WT_MODES[wt.mode];
+  return `<div class="sheet"><h2>Spelling test · ${M.short}</h2><p>Name: ______________________ &nbsp; Date: ____________</p>
+    ${wt.items.map((it, k) => `<div class="pline"><span>${k + 1}.</span><i></i></div>${wt.mode === 'own' || it.t.length > 1 ? `<div class="pline"><span></span><i></i></div>` : ''}`).join('')}</div>
+   <div class="sheet key"><h2>Answer key · ${M.short} · ${today()}</h2><p>${M.note}</p><ol>${wt.items.map(it => `<li>${wtBold(it.s)}</li>`).join('')}</ol><p><b>Words marked:</b> ${wtWords().map(esc).join(', ')}</p></div>`;
+}
+function wtRun() {
+  const it = wt.items[wt.i], last = wt.i === wt.items.length - 1;
+  app.innerHTML = `<main class="q"><div class="top"><button class="x" id="back" aria-label="Back">←</button><div class="meta">📝 ${WT_MODES[wt.mode].short}<br>${wt.i + 1} of ${wt.items.length}</div><div></div></div>
+   <div class="gr">${wt.mode === 'own' ? '✏️' : '🗣️'}</div>
+   <h2 class="prompt">${wt.mode === 'own' ? 'Write a sentence using ' + (it.t.length > 1 ? 'all of these words' : 'this word') : 'Write this sentence'}</h2>
+   <div class="card center wtshow">${wt.hide ? '<p class="mute">Words hidden. Tap 🔊 to hear them.</p>' : `<div class="sentence">${wtBold(it.s)}</div>`}</div>
+   <div class="row" style="justify-content:center"><button class="btn small" id="say" ${canSpeak() ? '' : 'hidden'}>🔊 Read it out</button><button class="btn small ghost" id="slow" ${canSpeak() ? '' : 'hidden'}>🐢 Slowly</button><button class="btn small ghost" id="hide">${wt.hide ? '👀 Show words' : '🙈 Hide words'}</button></div>
+   <p class="mute center" style="font-size:14px">${wt.hide ? 'She can use the app on her own: it reads each one aloud.' : 'Keep the screen away from her, or hide the words and let the app read them out.'}</p>
+   <div class="row" style="justify-content:space-between;margin-top:16px"><button class="btn small" id="prev" ${wt.i ? '' : 'disabled'}>← Back</button><button class="btn small primary" id="nx">${last ? 'Finish → mark it' : 'Next →'}</button></div></main>`;
+  window.scrollTo(0, 0);
+  $('#back').onclick = () => { try { speechSynthesis.cancel(); } catch (e) { } wtPreview(); };
+  $('#say').onclick = () => speak(wtSay(it), false);
+  $('#slow').onclick = () => speak(wtSay(it), true);
+  $('#hide').onclick = () => { wt.hide = !wt.hide; wtRun(); };
+  $('#prev').onclick = () => { wt.i--; wtRun(); };
+  $('#nx').onclick = () => { if (last) wtMark(); else { wt.i++; wtRun(); } };
+  if (wt.hide) speak(wtSay(it), false);
+}
+function wtMark() {
+  try { speechSynthesis.cancel(); } catch (e) { }
+  const words = wtWords(), wrong = new Set();
+  const draw = () => {
+    app.innerHTML = `<main><div class="top"><button class="x" id="back" aria-label="Back">←</button><div class="meta">📝 Mark the test</div><div></div></div>
+     <h2 class="center">Tap any word she spelled wrong</h2><p class="sub center">Only the target words count. Other mistakes are worth chatting about, but they don't change her progress.</p>
+     <div class="wtmark">${words.map(w => { const p = BY[w] ? P(BY[w]) : {}; return `<button class="wtw ${wrong.has(w) ? 'x' : ''}" data-w="${esc(w)}">${wrong.has(w) ? '✗' : '✓'} ${esc(w)}${p.mastered ? ' <span class="mute">(tamed)</span>' : ''}</button>`; }).join('')}</div>
+     <p class="center"><b>${words.length - wrong.size} / ${words.length}</b> right</p>
+     <button class="btn primary" id="save">Save results</button></main>`;
+    window.scrollTo(0, 0);
+    $('#back').onclick = () => wtPreview();
+    document.querySelectorAll('.wtw').forEach(b => b.onclick = () => { const w = b.dataset.w; wrong.has(w) ? wrong.delete(w) : wrong.add(w); draw(); });
+    $('#save').onclick = () => wtSave(words, [...wrong]);
+  };
+  draw();
+}
+function wtSave(words, wrong) {
+  const t = today(), escaped = [], checked = [], practise = [];
+  words.forEach(w => {
+    const W = BY[w]; if (!W) return; const p = P(W);
+    if (wrong.includes(w)) {
+      p.misses = (p.misses || 0) + 1;
+      if (p.mastered) { p.mastered = false; p.days = p.days.slice(0, 2); p.stage = 2; p.lastStageDay = t; S.bossReady = false; S.champion = false; escaped.push(W); }
+      else { p.stage = Math.max(0, (p.stage || 0) - 1); practise.push(W); }
+    } else if (p.mastered) { p.lastSeen = t; checked.push(W); }
+  });
+  S.tests = (S.tests || []).concat({ date: t, mode: wt.mode, total: words.length, wrong }).slice(-20);
+  const right = words.length - wrong.length; S.stars += right * 2;
+  updateBoss(); save();
+  const chips = l => `<div class="reveal">${l.map(w => `<span class="chip">${w.emoji} ${esc(w.word)}</span>`).join('')}</div>`;
+  app.innerHTML = `<main class="center"><div class="gr">${wrong.length ? '📝' : '🏆'}</div><h1>${right} / ${words.length}</h1><p class="mute">+${right * 2} ⭐ for the words she got right</p>
+   ${checked.length ? `<div class="card"><b>Still tamed</b> (counts as a check-up)${chips(checked)}</div>` : ''}
+   ${escaped.length ? `<div class="card"><b>Escaped</b>: back in training for one more day${chips(escaped)}</div>` : ''}
+   ${practise.length ? `<div class="card"><b>Still in training</b>: moved back a round${chips(practise)}</div>` : ''}
+   <button class="btn primary" id="hm">Done</button><button class="btn" id="again">Another test</button></main>`;
+  if (!wrong.length) confetti(['🏆', '⭐', '📝']);
+  $('#hm').onclick = () => { wt = null; view = 'home'; render(); };
+  $('#again').onclick = () => wtSetup();
+}
+
+/* ---------- add flashcard words by voice ---------- */
+let dictNS = null, dictTried = false, voiceRec = null, voiceOn = false, voiceWant = false, voicePick = {}, voiceErr = '';
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+(function acquireDict(n) { // Claude's dictation: window.claude can appear after this script first runs, so keep looking for a while
+  try {
+    if (window.claude && typeof window.claude.use === 'function') {
+      window.claude.use('dictation').then(d => { dictNS = d || null; dictTried = true; if (view === 'voice') voiceButtons(); }).catch(() => { dictTried = true; if (view === 'voice') voiceButtons(); });
+      return;
+    }
+  } catch (e) { }
+  if (n < 40) setTimeout(() => acquireDict(n + 1), 500); else { dictTried = true; if (view === 'voice') voiceButtons(); }
+})(0);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE_STOP = new Set('the a an and um umm er erm uh ah next word words okay ok then also so comma full stop period is it its that this and then right yes no oh please'.split(' '));
+const VOICE_ALIAS = { '40': 'forty', fourty: 'forty', '12th': 'twelfth', twelveth: 'twelfth', q: 'queue', cue: 'queue', rime: 'rhyme', yot: 'yacht', yaught: 'yacht', lightening: 'lightning', program: 'programme', neighbor: 'neighbour', marvelous: 'marvellous', liesure: 'leisure', sincerly: 'sincere', stomache: 'stomach' };
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
+  return d[a.length][b.length];
+}
+function sound(w) {
+  let s = w.replace(/ph/g, 'f').replace(/ck|q/g, 'k').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/x/g, 'ks').replace(/z/g, 's');
+  s = s[0] + s.slice(1).replace(/[aeiouyhw]/g, '');
+  return s.replace(/(.)\1+/g, '$1');
+}
+function voiceFind(tok) {
+  if (BY[tok]) return { w: tok, sure: true };
+  if (VOICE_ALIAS[tok] && BY[VOICE_ALIAS[tok]]) return { w: VOICE_ALIAS[tok], sure: true };
+  if (/ize$/.test(tok) && BY[tok.replace(/ize$/, 'ise')]) return { w: tok.replace(/ize$/, 'ise'), sure: true };
+  for (const [suf, add] of [['ies', 'y'], ['es', ''], ['s', ''], ['ed', ''], ['d', ''], ['ing', ''], ['ing', 'e'], ['ly', '']]) {
+    if (tok.endsWith(suf) && BY[tok.slice(0, -suf.length) + add]) return { w: tok.slice(0, -suf.length) + add, sure: true };
+  }
+  if (tok.length < 3) return null;
+  let best = null, bd = 9;
+  LIST.forEach(W => { const w = W.word, d = lev(tok, w), lim = w.length <= 5 ? 1 : 2; if ((d <= lim || (sound(tok) === sound(w) && d <= 3)) && d < bd) { bd = d; best = w; } });
+  return best ? { w: best, sure: false } : null;
+}
+function voiceMatch(text) {
+  const toks = String(text).toLowerCase().replace(/[‘’]/g, "'").split(/[^a-z0-9']+/).map(t => t.replace(/^'+|'+$/g, '')).filter(Boolean);
+  const found = new Map(), maybe = new Map(), unknown = new Set();
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (VOICE_STOP.has(t)) continue;
+    let m = voiceFind(t);
+    if ((!m || !m.sure) && toks[i + 1] && BY[t + toks[i + 1]]) { m = { w: t + toks[i + 1], sure: true }; i++; }
+    if (m && m.sure) found.set(m.w, t);
+    else if (m) { if (!found.has(m.w)) maybe.set(m.w, t); }
+    else unknown.add(t);
+  }
+  found.forEach((_, w) => maybe.delete(w));
+  return { found, maybe, unknown };
+}
+function voiceView() {
+  shell(`<div class="top"><button class="x" id="vBack" aria-label="Back">←</button><div class="meta">🃏 Flashcard words</div><div></div></div>
+   <h1>🎤 Say them</h1><p class="sub">Say each flashcard word she knows, with a short pause between words. Only words on the word list are kept. Anything else is set aside so it can't be added by mistake.</p>
+   <div class="card center"><button class="mic" id="vMic" aria-label="Start listening">🎤</button><div id="vState" class="mute" style="font-weight:700;margin-top:8px"></div><div id="vPartial" class="vpart"></div></div>
+   <label for="vText" style="font-weight:800">What it heard</label>
+   <textarea id="vText" spellcheck="false" placeholder="Words you say appear here. You can also type, paste, or use your keyboard's microphone button."></textarea>
+   <div id="vReview"></div>
+   <button class="btn primary" id="vAdd" disabled>Add as tamed</button>
+   <div class="row"><button class="btn small" id="vCopy">📋 Copy the words</button><button class="btn small ghost" id="vClear">Clear</button></div>`, 'settings');
+  $('#vBack').onclick = () => { voiceStop(); view = 'settings'; render(); };
+  $('#vText').oninput = voiceReview;
+  $('#vClear').onclick = () => { $('#vText').value = ''; voicePick = {}; voiceReview(); };
+  $('#vCopy').onclick = () => { const w = voiceChosen().join('\n'); try { navigator.clipboard.writeText(w).then(() => { $('#vCopy').textContent = '✔ Copied'; }); } catch (e) { } };
+  $('#vAdd').onclick = () => { const w = voiceChosen(); if (!w.length) return; voiceStop(); const r = importFlash(w.join('\n')); voicePick = {}; view = 'settings'; showFlash(r); };
+  $('#vMic').onclick = voiceToggle;
+  voiceButtons(); voiceReview();
+}
+function voiceEngine() { return dictNS ? 'claude' : (!inFrame && SR) ? 'browser' : null; } // the browser's own recogniser is always blocked inside the Claude viewer
+function voiceButtons() {
+  const mic = $('#vMic'), st = $('#vState'); if (!mic) return;
+  const eng = voiceEngine();
+  mic.disabled = !eng; mic.classList.toggle('on', voiceOn);
+  st.textContent = voiceErr ? voiceErr
+    : eng ? (voiceOn ? 'Listening… tap to stop' : 'Tap the microphone to start')
+    : inFrame && !dictTried ? 'Connecting the microphone…'
+    : inFrame ? 'Voice input isn’t available here. In the Claude version it needs Chrome or Edge, or the Claude desktop app. You can still use your keyboard’s microphone button in the box below.'
+    : 'Voice input isn’t available in this browser. Use your keyboard’s microphone button in the box below instead.';
+}
+function voiceAppend(text) {
+  const box = $('#vText'); if (!box || !text) return;
+  box.value = (box.value.trim() ? box.value.trim() + '\n' : '') + text.trim(); voiceReview();
+}
+function voiceToggle() {
+  if (voiceOn) { voiceStop(); return; }
+  const eng = voiceEngine(); if (!eng) return;
+  voiceWant = true; voiceErr = '';
+  if (eng === 'claude') {
+    const d = dictNS;
+    let p;
+    try { p = d.start(); } catch (e) { p = Promise.reject(e); }
+    voiceOn = true; voiceButtons();
+    Promise.resolve(p).catch(err => {
+      const code = String(err && (err.code || err.reason || err.message || err));
+      voiceOn = false; voiceWant = false;
+      voiceErr = code.includes('not_granted') ? 'The microphone was turned down for this page. You can still type, or use your keyboard’s microphone. To allow it again, check the microphone setting for claude.ai in your browser.'
+        : code.includes('dismissed') ? 'The microphone request was closed. Tap the microphone to try again.'
+        : `Couldn’t start listening (${code.slice(0, 60)}). Tap to try again.`;
+      voiceButtons(); setTimeout(() => { if (voiceErr && !code.includes('not_granted')) { voiceErr = ''; voiceButtons(); } }, 6000);
+    });
+    if (!d._wgWired) {
+      d._wgWired = true;
+      d.onPartial(({ text }) => { const el = $('#vPartial'); if (el) el.textContent = text || ''; });
+      d.onFinal(({ text }) => { const el = $('#vPartial'); if (el) el.textContent = ''; voiceAppend(text); });
+      d.onState(({ state }) => { voiceOn = state === 'listening'; voiceButtons(); });
+    }
+  } else {
+    try {
+      voiceRec = new SR(); voiceRec.lang = 'en-GB'; voiceRec.continuous = true; voiceRec.interimResults = true;
+      voiceRec.onresult = e => { let part = ''; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) voiceAppend(r[0].transcript); else part += r[0].transcript; } const el = $('#vPartial'); if (el) el.textContent = part; };
+      voiceRec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { voiceWant = false; voiceErr = 'Microphone not allowed. Check the microphone permission for this site in your browser, or use your keyboard’s microphone.'; voiceButtons(); } };
+      voiceRec.onend = () => { if (voiceWant && view === 'voice') { try { voiceRec.start(); return; } catch (e) { } } voiceOn = false; voiceButtons(); };
+      voiceRec.start(); voiceOn = true; voiceButtons();
+    } catch (e) { voiceOn = false; voiceButtons(); }
+  }
+}
+function voiceStop() {
+  voiceWant = false;
+  try { if (dictNS && voiceOn) dictNS.stop().catch(() => { }); } catch (e) { }
+  try { if (voiceRec) voiceRec.stop(); } catch (e) { }
+  voiceOn = false; voiceButtons();
+}
+function voiceChosen() {
+  const r = voiceMatch(($('#vText') || {}).value || '');
+  return [...r.found.keys()].filter(w => voicePick[w] !== false && !P(BY[w]).mastered).concat([...r.maybe.keys()].filter(w => voicePick[w] === true && !P(BY[w]).mastered));
+}
+function voiceReview() {
+  const box = $('#vReview'); if (!box) return;
+  const r = voiceMatch($('#vText').value), chip = (w, heard, isMaybe) => {
+    const tamed = P(BY[w]).mastered, on = isMaybe ? voicePick[w] === true : voicePick[w] !== false;
+    return `<button class="vchip ${tamed ? 'tamed' : on ? 'on' : ''}" data-vw="${esc(w)}" data-maybe="${isMaybe ? 1 : 0}" ${tamed ? 'disabled' : ''}>${tamed ? '🏆' : on ? '✓' : '○'} ${esc(w)}${isMaybe ? ` <span class="mute">(heard “${esc(heard)}”)</span>` : ''}${tamed ? ' <span class="mute">already tamed</span>' : ''}</button>`;
+  };
+  box.innerHTML = (r.found.size ? `<h3>On the list</h3><p class="sub">Tap a word to leave it out.</p><div class="vchips">${[...r.found].map(([w, h]) => chip(w, h, false)).join('')}</div>` : '')
+    + (r.maybe.size ? `<h3>Did you mean…?</h3><p class="sub">These sounded close to a list word. Tap the right ones to include them.</p><div class="vchips">${[...r.maybe].map(([w, h]) => chip(w, h, true)).join('')}</div>` : '')
+    + (r.unknown.size ? `<h3>Not on the list</h3><p class="sub">Ignored. If one was misheard, correct it in the box above.</p><div class="vchips">${[...r.unknown].map(t => `<span class="vchip off">${esc(t)}</span>`).join('')}</div>` : '');
+  box.querySelectorAll('[data-vw]').forEach(b => b.onclick = () => { const w = b.dataset.vw, isMaybe = b.dataset.maybe === '1'; voicePick[w] = isMaybe ? !(voicePick[w] === true) : voicePick[w] === false; voiceReview(); });
+  const n = voiceChosen().length, add = $('#vAdd');
+  add.disabled = !n; add.textContent = n ? `Add ${n} word${n > 1 ? 's' : ''} as tamed` : 'Add as tamed';
 }
 
 /* ---------- boot ---------- */

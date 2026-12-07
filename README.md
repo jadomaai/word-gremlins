@@ -6,14 +6,16 @@ from memory on **3 different days** and it's tamed. Tame a whole batch, beat the
 boss, and the next batch unlocks. Tamed words ambush you later to check you still
 know them.
 
-**Flashcard words** (Settings): type, paste or upload words already learned with
-flashcards. They count as tamed and join the daily check-ups.
+**Flashcard words** (Settings): type, paste, upload or say (🎤 Say them) words already learned with
+flashcards. Spoken words are matched against the word list; anything not on it is set aside. They count as tamed and join the daily check-ups.
 
 **Lab** (🧪 Lab tab): rule gremlins for word endings (y → ied, -ed endings,
 -cious/-tious) and homophones (there/their/they're, your/you're, of/off, to/too/two,
 its/it's), punctuation (commas in lists, commas after openers, commas for extra information, inverted commas, apostrophes) and grammar (word classes). Score 7/8 on 3 different days to tame a rule; tamed rules get check-ups.
 
 **Sentences** (✨ tab): Sentence Glow-Up, built in. Each sentence offers 3 gremlin challenges (shown by meaning and sound, never spelling). Gremlin words spelled right earn bonus stars, and a tamed word used correctly counts as a check-up. -ed and -cious/-tious words are checked against the Lab rules.
+
+**Written test** (Play tab → 📝 Written test): makes a dictation test (one word per sentence, or 2–3 words per sentence) or 'write your own sentence' prompts from her current, in-training and tamed words. Run it on screen (the app can read each one aloud), print her sheet and an answer key, then mark it: missed tamed words escape back into training and correct ones count as a check-up.
 
 Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
@@ -34,5 +36,5 @@ Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
 - Progress is stored on each device (localStorage). To move it: Settings → *Copy backup*, then paste on the other device and tap *Restore*.
 - Use your own words: Settings → *Your own word list*. Optional `[brackets]` mark tricky letters, `|text` adds a hint.
-- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v4`) so installed copies refresh.
+- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v7`) so installed copies refresh.
 - Tip: switch off predictive text/autocorrect on the keyboard for best results (the app asks the browser not to offer suggestions, but some keyboards ignore that).
