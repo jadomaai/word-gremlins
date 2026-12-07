@@ -173,7 +173,7 @@ function settings() {
     <textarea id="backup" spellcheck="false">${esc(backupText())}</textarea>
     <button class="btn small" id="copyB">Copy backup</button> <button class="btn small" id="restoreB">Restore from the box above</button>
     <button class="btn small ghost" id="reset">Reset all progress…</button></div>
-   <p class="mute center">Word Gremlins · works offline once installed</p>`, 'settings');
+   <p class="mute center">Word Gremlins · version 8 · works offline once installed</p>`, 'settings');
   $('#sSpeak').onchange = e => { s.speak = e.target.checked; save(); };
   $('#sRate').onchange = e => { s.rate = +e.target.value; save(); };
   $('#sSound').onchange = e => { s.sound = e.target.checked; save(); };
@@ -1192,5 +1192,10 @@ function voiceReview() {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 load(); buildList(); updateBoss(); save(); render();
 window.SG = { state: () => S, cur: () => curQ, list: () => LIST, lab: () => lab, packs: PACKS };
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => { }));
+if ('serviceWorker' in navigator) {
+  // When a new version takes over, reload once so it shows straight away.
+  let reloaded = false;
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { }));
+}
 })();

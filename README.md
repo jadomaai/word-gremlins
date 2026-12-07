@@ -36,5 +36,5 @@ Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
 - Progress is stored on each device (localStorage). To move it: Settings → *Copy backup*, then paste on the other device and tap *Restore*.
 - Use your own words: Settings → *Your own word list*. Optional `[brackets]` mark tricky letters, `|text` adds a hint.
-- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v7`) so installed copies refresh.
+- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v8`) so installed copies refresh. The version number shows at the bottom of Settings.
 - Tip: switch off predictive text/autocorrect on the keyboard for best results (the app asks the browser not to offer suggestions, but some keyboards ignore that).
