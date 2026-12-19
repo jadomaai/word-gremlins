@@ -122,28 +122,29 @@ function home() {
   else if (todo === 0 && dueChecks().length) cta = `<button class="btn primary" data-a="checkup">👻 Today's check-up (${Math.min(S.settings.checks, dueChecks().length)} tamed word${Math.min(S.settings.checks, dueChecks().length) > 1 ? 's' : ''})</button><p class="center mute">Making sure tamed words are still tamed.</p>`;
   else if (todo > 0) cta = `<button class="btn primary" data-a="daily">▶ Today's training (${todo} gremlin${todo > 1 ? 's' : ''})</button>`;
   else cta = `<div class="card center"><div class="stat">✔</div><b>Today's training is done!</b><p class="mute">Come back tomorrow. Each gremlin needs to be spelled correctly on 3 different days.</p></div><button class="btn" data-a="practice">Extra practice</button>`;
-  shell(`<div class="row sp"><h1>Word Gremlins</h1></div>
+  const note = S.allNote ? `<div class="card"><b>🃏 ${S.allNote} words marked as tamed</b><p class="sub" style="margin:6px 0">She has learned the whole list with flashcards, so every word is now tamed and will come up in check-ups. To learn what the words mean, try the <b>Word meanings</b> gremlins in the 🧪 Lab, or tap any word on the 🏆 Shelf.</p><button class="btn small" data-a="okNote">Got it</button></div>` : '';
+  shell(`<div class="row sp"><h1>Word Gremlins</h1></div>${note}
    <div class="row"><span class="chip">🔥 ${S.streak.count} day${S.streak.count === 1 ? '' : 's'}</span><span class="chip">⭐ ${S.stars}</span><span class="chip">🏆 ${m}/${total}</span></div>
    <div class="card"><div class="bar"><i style="width:${total ? Math.round(100 * m / total) : 0}%"></i></div><p class="sub" style="margin:8px 0 0">${m} of ${total} words mastered</p></div>
-   <h3>This batch</h3><div class="grid">${tiles.map(gremlinTile).join('')}</div>
-   <p class="mute center" style="margin:8px 0 0">●●● = 3 days correct = tamed</p>
+   ${tiles.length ? `<h3>This batch</h3><div class="grid">${tiles.map(gremlinTile).join('')}</div>
+   <p class="mute center" style="margin:8px 0 0">●●● = 3 days correct = tamed</p>` : ''}
    ${cta}
    ${(() => { const due = rulesDue(); return due.length ? `<button class="btn" data-go="lab">👻 Lab: ${due.length} rule check-up${due.length > 1 ? 's' : ''} due</button>` : `<button class="btn" data-go="lab">🧪 Lab: spelling, punctuation &amp; grammar</button>`; })()}
    <button class="btn" data-a="wtest">📝 Written test (for a grown-up)</button>
    <details class="card"><summary>How it works</summary>
     <p>Each gremlin is a word. Train it through four rounds: <b>peek &amp; build</b>, <b>ghost letters</b>, <b>spot the saboteur</b>, and <b>listen &amp; write</b>.</p>
     <p>Spell it right from memory on <b>3 different days</b> and it's tamed. Tame the whole batch, beat the boss, and the next batch unlocks. Tamed gremlins sometimes ambush you later to check you still know them!</p><p>In <b>✨ Sentences</b>, use gremlin words in your own sentences, spelled from memory, for bonus stars. A tamed word spelled right there counts as a check-up.</p><p>Words learned with <b>flashcards</b> can be added in Settings. They count as tamed and join the check-ups.</p></details>`, 'home');
-  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ wtest: () => { view = 'wtest'; render(); }, daily: () => startSession('daily'), checkup: () => startSession('checkup'), practice: () => startSession('practice'), boss: startBoss })[b.dataset.a]());
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ okNote: () => { delete S.allNote; save(); render(); }, wtest: () => { view = 'wtest'; render(); }, daily: () => startSession('daily'), checkup: () => startSession('checkup'), practice: () => startSession('practice'), boss: startBoss })[b.dataset.a]());
 }
 
 /* ---------- shelf ---------- */
 function shelf() {
   const rulesTamed = PACKS.filter(p => RP(p.id).mastered);
-  shell(`<h1>Trophy shelf</h1><p class="sub">${masteredCount()} of ${LIST.length} gremlins tamed. Tap a tamed one to hear it. 🃏 = tamed with flashcards.</p>
+  shell(`<h1>Trophy shelf</h1><p class="sub">${masteredCount()} of ${LIST.length} gremlins tamed. Tap a tamed one to see what it means and hear it. 🃏 = tamed with flashcards.</p>
    <div class="grid shelf">${LIST.map((w, i) => { const p = P(w); return p.mastered ? `<div class="gremlin" data-say="${esc(w.word)}"><div class="e">${w.emoji}</div><div class="n">${esc(w.word)}</div>${p.flash ? '<div class="pips">🃏</div>' : ''}</div>` : `<div class="gremlin"><div class="e egg">${i < S.unlocked ? w.emoji : '🥚'}</div><div class="n"><span class="q">?</span></div></div>`; }).join('')}</div>
    <h3>Rule gremlins</h3><p class="sub">${rulesTamed.length} of ${PACKS.length} rules tamed in the Lab.</p>
    <div class="grid shelf">${PACKS.map(p => RP(p.id).mastered ? `<div class="gremlin"><div class="e">${p.emoji}</div><div class="n" style="word-break:normal">${esc(p.name)}</div></div>` : `<div class="gremlin"><div class="e egg">${p.emoji}</div><div class="n"><span class="q">?</span></div></div>`).join('')}</div>`, 'shelf');
-  app.querySelectorAll('[data-say]').forEach(e => e.onclick = () => speak(e.dataset.say));
+  app.querySelectorAll('[data-say]').forEach(e => e.onclick = () => wordCard(e.dataset.say));
 }
 
 /* ---------- settings ---------- */
@@ -162,6 +163,7 @@ function settings() {
     <textarea id="flashIn" placeholder="necessary, rhythm, yacht" spellcheck="false"></textarea>
     <div class="row"><button class="btn small primary" id="flashAdd">Add as tamed</button><button class="btn small" id="voiceGo">🎤 Say them</button><label class="btn small" style="text-align:center">📄 Upload file<input type="file" id="flashFile" accept=".txt,.csv,text/plain,text/csv" hidden></label></div>
     <div id="flashMsg" class="note" style="font-weight:700;margin:6px 0"></div>
+    <button class="btn small" id="flashAll">🃏 Mark every word on the list as tamed</button>
     <div class="field"><label for="sChecks">Check-ups per day</label><input type="number" id="sChecks" min="0" max="10" value="${s.checks}"></div>
     ${flashList()}</div>
    <h3>Your own word list</h3>
@@ -173,7 +175,7 @@ function settings() {
     <textarea id="backup" spellcheck="false">${esc(backupText())}</textarea>
     <button class="btn small" id="copyB">Copy backup</button> <button class="btn small" id="restoreB">Restore from the box above</button>
     <button class="btn small ghost" id="reset">Reset all progress…</button></div>
-   <p class="mute center">Word Gremlins · version 8 · works offline once installed</p>`, 'settings');
+   <p class="mute center">Word Gremlins · version 9 · works offline once installed</p>`, 'settings');
   $('#sSpeak').onchange = e => { s.speak = e.target.checked; save(); };
   $('#sRate').onchange = e => { s.rate = +e.target.value; save(); };
   $('#sSound').onchange = e => { s.sound = e.target.checked; save(); };
@@ -183,6 +185,7 @@ function settings() {
   $('#flashFile').onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(txt => showFlash(importFlash(txt))); };
   wireFlashList();
   $('#voiceGo').onclick = () => { view = 'voice'; render(); };
+  $('#flashAll').onclick = () => { const b = $('#flashAll'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to mark all of them as tamed'; return; } const n = markAllFlash('allFlash100'); delete S.allNote; save(); settings(); $('#flashMsg').textContent = n ? `✔ ${n} more words marked as tamed` : '✔ Every word on the list was already tamed'; };
   $('#testVoice').onclick = () => speak('necessary');
   if ($('#inst')) $('#inst').onclick = () => installEvt.prompt();
   $('#saveList').onclick = () => { s.custom = $('#custom').value; resetBatches(); save(); view = 'home'; render(); };
@@ -258,12 +261,12 @@ function answered(ctx, ok, typed) {
   const body = $('#body'); body.classList.add('dim'); body.querySelectorAll('input,button').forEach(e => e.disabled = true);
   const fb = $('#fb'), w = ctx.w;
   if (ok || ctx.gentle) {
-    fb.innerHTML = `<div class="fb ok"><div class="big">${ok ? '✔ ' + (ctx.okText || 'Correct!') : 'Nearly there! We\'ll go again.'}</div><div class="word">${wordMarked(w)}</div>${w.hint ? `<div class="note">${esc(w.hint)}</div>` : ''}<div class="note">${msg || ''}</div><button class="btn primary" id="next">Next →</button></div>`;
+    fb.innerHTML = `<div class="fb ok"><div class="big">${ok ? '✔ ' + (ctx.okText || 'Correct!') : 'Nearly there! We\'ll go again.'}</div><div class="word">${wordMarked(w)}</div>${w.hint ? `<div class="note">${esc(w.hint)}</div>` : ''}${meanNote(w.word)}<div class="note">${msg || ''}</div><button class="btn primary" id="next">Next →</button></div>`;
     $('#next').onclick = ctx.next; $('#next').focus();
     if (ok && msg && /Tamed/.test(msg)) confetti([w.emoji, '⭐', '🎉']);
   } else {
     const d = typed ? diffHTML(w.word, typed) : { a: wordMarked(w), b: '' };
-    fb.innerHTML = `<div class="fb bad"><div class="big">Not quite</div><div class="word">${d.a}</div>${typed ? `<div class="you">You wrote: ${d.b}</div>` : ''}${w.hint ? `<div class="note">${esc(w.hint)}</div>` : ''}<div class="note">${msg || ''}</div>
+    fb.innerHTML = `<div class="fb bad"><div class="big">Not quite</div><div class="word">${d.a}</div>${typed ? `<div class="you">You wrote: ${d.b}</div>` : ''}${w.hint ? `<div class="note">${esc(w.hint)}</div>` : ''}${meanNote(w.word)}<div class="note">${msg || ''}</div>
      <label for="fix">Now type it correctly:</label><input id="fix" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="btn primary" id="next" disabled>Next →</button></div>`;
     const fix = $('#fix'), nx = $('#next');
     fix.oninput = () => { nx.disabled = fix.value.trim().toLowerCase() !== w.word; };
@@ -285,7 +288,7 @@ function wireHear(w) { const h = $('#hear'); if (!h) return; if (!canSpeak()) { 
 /* ---------- the four rounds ---------- */
 function qBuild(ctx) {
   const w = ctx.w, L = [...w.word]; ctx.prompt = 'Look closely, then build it';
-  qScreen(ctx, `<div id="peek"><div class="bigword">${wordMarked(w)}</div><div class="bar"><i id="fill" style="transition:width 5s linear"></i></div><button class="btn" id="ready">I've got it →</button>${hearBtns(w)}</div>`);
+  qScreen(ctx, `<div id="peek"><div class="bigword">${wordMarked(w)}</div>${meanNote(w.word)}<div class="bar"><i id="fill" style="transition:width 5s linear"></i></div><button class="btn" id="ready">I've got it →</button>${hearBtns(w)}</div>`);
   wireHear(w); speak(w.word);
   requestAnimationFrame(() => requestAnimationFrame(() => { const f = $('#fill'); if (f) f.style.width = '100%'; }));
   const timer = setTimeout(build, 5000); $('#ready').onclick = () => { clearTimeout(timer); build(); };
@@ -1188,9 +1191,62 @@ function voiceReview() {
   add.disabled = !n; add.textContent = n ? `Add ${n} word${n > 1 ? 's' : ''} as tamed` : 'Add as tamed';
 }
 
+// Child-friendly meanings for the 100 words. Used as clues (spelling never shown) and in the Lab's word-meaning gremlins.
+const MEANINGS = {"accommodate": "have enough room for someone, or give them a place to stay","accompany": "go somewhere with someone","according": "as said or shown by (“___ to the map…”)","achieve": "succeed in doing something","aggressive": "ready to attack or argue in an angry way","amateur": "someone who does something for fun, not as their paid job","ancient": "very, very old","apparent": "clear or obvious; easy to see or understand","appreciate": "be thankful for something, or understand how good it is","attached": "fixed or joined to something","available": "free to be used or bought","average": "normal or typical; also the middle amount when a total is shared out","awkward": "clumsy or uncomfortable","bargain": "something bought cheaply","bruise": "a purple mark on the skin after a knock","category": "a group of things that are alike in some way","cemetery": "a place where people are buried","committee": "a small group of people chosen to plan or decide things for a bigger group","communicate": "share information or feelings with others","community": "the people who live in one area, or who share something in common","competition": "a contest to find a winner","conscience": "the feeling inside you that tells you what is right and wrong","conscious": "awake and aware of what is happening around you","controversy": "a big disagreement, often in public, about something people feel strongly about","convenience": "something that makes life easier or saves time","correspond": "write letters or messages to each other; or match up with something","criticise": "say what you think is wrong with someone or something","curiosity": "wanting to find things out","definite": "certain and fixed; not going to change","desperate": "feeling there is little hope, and willing to try anything","determined": "having made up your mind, and not giving up","develop": "grow or change gradually","dictionary": "a book of word meanings","disastrous": "terribly bad","embarrass": "make someone feel awkward or silly in front of others","environment": "the natural world around us: land, air, water, plants and animals","equip": "give someone the things they need","especially": "more than usual; particularly","exaggerate": "make something sound bigger or better than it really is","excellent": "very good indeed","existence": "being real or being alive","explanation": "words that make something clear","familiar": "well known to you","foreign": "from or belonging to another country","forty": "the number 40","frequently": "often; many times","government": "the group of people who run a country and make its big decisions","guarantee": "a firm promise that something will happen or will work","harass": "keep bothering or pestering someone in a way that upsets them","hindrance": "something that gets in the way and makes a task harder","identity": "who someone is: their name and what makes them themselves","immediate": "happening straight away, with no waiting","individual": "one single person, rather than a group","interfere": "get involved in something that isn't your business","interrupt": "stop someone while they are speaking","language": "the words people speak and write","leisure": "free time when you can relax or do what you enjoy","lightning": "a flash of light in a storm","marvellous": "wonderful","mischievous": "playfully naughty","muscle": "a body part that helps you move","necessary": "needed","neighbour": "someone who lives next door","nuisance": "a person or thing that is annoying","occupy": "fill up a space or a time, or live in a place","occur": "happen","opportunity": "a good chance to do something","parliament": "the group of elected people who make a country's laws","persuade": "get someone to do or believe something by giving good reasons","physical": "to do with the body, or with real things you can touch","prejudice": "an unfair opinion about someone, formed before you know the facts","privilege": "a special right or advantage that only some people have","profession": "a job that needs special training, like teaching or nursing","programme": "a show on TV or radio","pronunciation": "the way a word is said out loud","queue": "a line of people waiting","recognise": "know someone or something from before","recommend": "say that something is good and suggest someone tries it","relevant": "connected to what is being talked about","restaurant": "a place to buy and eat meals","rhyme": "words that end with the same sound","rhythm": "a regular beat","sacrifice": "give up something you value to help someone or something else","secretary": "a person who organises letters, records and meetings for others","shoulder": "where your arm joins your body","signature": "your name, written by you","sincere": "honest; really meaning what you say","soldier": "a member of an army","stomach": "where food goes after you swallow","sufficient": "enough for what is needed","suggest": "put forward an idea","symbol": "a sign or picture that stands for something else","system": "a set of parts or steps that work together","temperature": "how hot or cold something is","thorough": "careful and complete, missing nothing out","twelfth": "number 12 in a list","variety": "lots of different kinds of something","vegetable": "a plant you eat, like a carrot","vehicle": "a car, bus, lorry or van","yacht": "a sailing boat"
+};
+/* ---------- word meanings: definitions everywhere + Lab vocabulary gremlins ---------- */
+const meaningOf = w => MEANINGS[w] || '';
+const exampleOf = w => (typeof DICT1 !== 'undefined' && DICT1[w]) || '';
+const meanNote = w => meaningOf(w) ? `<div class="note mean">📖 <b>Meaning:</b> ${esc(meaningOf(w))}</div>` : '';
+function wordCard(w) {
+  const W = BY[w]; if (!W) return;
+  document.querySelectorAll('.wcard').forEach(x => x.remove());
+  const d = document.createElement('div'); d.className = 'wcard';
+  d.innerHTML = `<div class="wcbox" role="dialog" aria-label="${esc(w)}"><div class="gr">${W.emoji}</div><div class="bigword">${wordMarked(W)}</div>
+    ${meaningOf(w) ? `<p class="wcm">${esc(meaningOf(w))}</p>` : '<p class="mute">No meaning saved for this word.</p>'}
+    ${exampleOf(w) ? `<p class="wce">\u201c${wtBold(exampleOf(w))}\u201d</p>` : ''}
+    <div class="row" style="justify-content:center">${canSpeak() ? '<button class="btn small" data-wcsay>🔊 Hear it</button>' : ''}<button class="btn small primary" data-wcclose>Close</button></div></div>`;
+  document.body.appendChild(d);
+  d.onclick = e => { if (e.target === d || e.target.closest('[data-wcclose]')) d.remove(); if (e.target.closest('[data-wcsay]')) speak(w); };
+  speak(w);
+}
+/* Lab: 4 vocabulary gremlins of 25 words each, in alphabetical order */
+const VOCAB_WORDS = BUILTIN.map(s => s.split('|')[0].replace(/[\[\]]/g, '')).filter(w => MEANINGS[w]).sort();
+const VOCAB_EMOJI = ['🦒', '🐳', '🦩', '🦥'];
+function vocabQ(words, lv) {
+  const w = pick(words), others = n => shuffle(words.filter(x => x !== w)).slice(0, n);
+  const ex = exampleOf(w), explain = `<b>${esc(w)}</b>: ${esc(meaningOf(w))}${ex ? `<br><i>\u201c${wtBold(ex)}\u201d</i>` : ''}`;
+  const r = rnd(100), cut = [[50, 80, 100, 100], [25, 55, 85, 100], [15, 40, 70, 100]][Math.min(2, lv)];
+  if (r < cut[0]) return { kind: 'choice', small: true, prompt: `What does <b>${esc(w)}</b> mean?`, html: '', answer: meaningOf(w), options: shuffle([meaningOf(w), ...others(3).map(meaningOf)]), explain, review: w };
+  if (r < cut[1]) return { kind: 'choice', prompt: 'Which word means\u2026', html: `<div class="sentence">${esc(meaningOf(w))}</div>`, answer: w, options: shuffle([w, ...others(3)]), explain };
+  if (r < cut[2] && ex) {
+    const start = /^\[/.test(ex), show = x => start ? cap(x) : x;
+    return { kind: 'choice', prompt: 'Which word fits the gap?', html: `<div class="sentence">${esc(ex).replace(/\[.+?\]/, '<span class="gap">?</span>')}</div>`, answer: show(w), options: shuffle([w, ...others(3)]).map(show), explain, review: w };
+  }
+  return { kind: 'type', prompt: 'Write the word that means\u2026', html: `<div class="sentence">${esc(meaningOf(w))}</div>`, answer: w, say: w, explain, placeholder: 'Type the word' };
+}
+for (let k = 0; k < 4; k++) {
+  const words = VOCAB_WORDS.slice(k * 25, k === 3 ? undefined : (k + 1) * 25);
+  if (!words.length) continue;
+  PACKS.push({
+    id: 'mean' + (k + 1), group: 'Word meanings', name: `Meanings ${k + 1}: ${words[0]} to ${words[words.length - 1]}`, emoji: VOCAB_EMOJI[k], eg: words.slice(0, 3).join(' · ') + ' \u2026', gen: lv => vocabQ(words, lv),
+    intro: '<p>Knowing what a word means makes it much easier to use it in your own sentences. Read through these, then train to tame them.</p><table class="gloss">' + words.map(w => `<tr><td><b>${esc(w)}</b></td><td>${esc(meaningOf(w))}</td></tr>`).join('') + '</table>'
+  });
+}
+/* one-off: every word on the built-in list has been learned with flashcards, so mark them all tamed */
+function markAllFlash(stamp) {
+  const t = today(); let n = 0;
+  LIST.forEach(W => { if (!VOCAB_WORDS.includes(W.word)) return; const p = P(W); if (p.mastered) return; Object.assign(p, { flash: true, mastered: true, days: [t, t, t], stage: 3, lastCredit: t, lastSeen: '', lastStageDay: t }); n++; });
+  S.unlocked = LIST.length; S.bossReady = false; S.batchStart = LIST.length;
+  S.champion = LIST.every(W => P(W).mastered);
+  S.settings.checks = Math.max(S.settings.checks || 0, 5);
+  S[stamp] = true; if (n) S.allNote = n;
+  updateBoss(); save(); return n;
+}
+
 /* ---------- boot ---------- */
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
-load(); buildList(); updateBoss(); save(); render();
+load(); buildList(); updateBoss(); if (!S.allFlash100) markAllFlash('allFlash100'); save(); render();
 window.SG = { state: () => S, cur: () => curQ, list: () => LIST, lab: () => lab, packs: PACKS };
 if ('serviceWorker' in navigator) {
   // When a new version takes over, reload once so it shows straight away.

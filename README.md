@@ -17,6 +17,8 @@ its/it's), punctuation (commas in lists, commas after openers, commas for extra 
 
 **Written test** (Play tab → 📝 Written test): makes a dictation test (one word per sentence, or 2–3 words per sentence) or 'write your own sentence' prompts from her current, in-training and tamed words. Run it on screen (the app can read each one aloud), print her sheet and an answer key, then mark it: missed tamed words escape back into training and correct ones count as a check-up.
 
+**Word meanings**: every word has a child-friendly meaning, shown after each training answer, on the peek screen and when you tap a word on the Trophy shelf. Four *Word meanings* gremlins in the Lab (25 words each) practise matching words and meanings, filling gaps in sentences and writing the word from its meaning.
+
 Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
 ## Put it on GitHub Pages
@@ -36,5 +38,5 @@ Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
 - Progress is stored on each device (localStorage). To move it: Settings → *Copy backup*, then paste on the other device and tap *Restore*.
 - Use your own words: Settings → *Your own word list*. Optional `[brackets]` mark tricky letters, `|text` adds a hint.
-- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v8`) so installed copies refresh. The version number shows at the bottom of Settings.
+- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v9`) so installed copies refresh. The version number shows at the bottom of Settings.
 - Tip: switch off predictive text/autocorrect on the keyboard for best results (the app asks the browser not to offer suggestions, but some keyboards ignore that).
