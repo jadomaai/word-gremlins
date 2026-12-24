@@ -1,4 +1,4 @@
-const CACHE = 'wordgremlins-v9';
+const CACHE = 'wordgremlins-v10';
 const ASSETS = ['./', './index.html', './glowup.html', './style.css', './words.js', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 // cache: 'reload' makes every file come fresh from the server, never from the browser's own short-term cache.

@@ -19,6 +19,8 @@ its/it's), punctuation (commas in lists, commas after openers, commas for extra 
 
 **Word meanings**: every word has a child-friendly meaning, shown after each training answer, on the peek screen and when you tap a word on the Trophy shelf. Four *Word meanings* gremlins in the Lab (25 words each) practise matching words and meanings, filling gaps in sentences and writing the word from its meaning.
 
+**Crossword** (Play tab → 🧩 Crossword): a new puzzle each time (about 8, 12 or 16 words) built from her words, with the meanings as clues. Type into the grid, check, reveal a letter, print with an answer key. Words solved without help count as a check-up; words that needed help come back for one soon. An unfinished crossword is kept for later.
+
 Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
 ## Put it on GitHub Pages
@@ -38,5 +40,5 @@ Plain HTML/CSS/JS. No build step, no dependencies. Works offline once installed.
 
 - Progress is stored on each device (localStorage). To move it: Settings → *Copy backup*, then paste on the other device and tap *Restore*.
 - Use your own words: Settings → *Your own word list*. Optional `[brackets]` mark tricky letters, `|text` adds a hint.
-- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v9`) so installed copies refresh. The version number shows at the bottom of Settings.
+- Updating: change the files, and bump `CACHE` in `sw.js` (currently `wordgremlins-v10`) so installed copies refresh. The version number shows at the bottom of Settings.
 - Tip: switch off predictive text/autocorrect on the keyboard for best results (the app asks the browser not to offer suggestions, but some keyboards ignore that).

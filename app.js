@@ -101,7 +101,7 @@ function showGlow(on) {
   if (glowFrame) glowFrame.style.display = on ? 'block' : 'none';
 }
 function glowView() { shell('', 'glow'); }
-function render() { ({ home, shelf, settings, lab: labView, glow: glowView, wtest: wtSetup, voice: voiceView })[view](); window.scrollTo(0, 0); }
+function render() { ({ home, shelf, settings, lab: labView, glow: glowView, wtest: wtSetup, voice: voiceView, cross: crossView })[view](); window.scrollTo(0, 0); }
 const app = document.getElementById('app');
 
 /* ---------- home ---------- */
@@ -130,11 +130,12 @@ function home() {
    <p class="mute center" style="margin:8px 0 0">●●● = 3 days correct = tamed</p>` : ''}
    ${cta}
    ${(() => { const due = rulesDue(); return due.length ? `<button class="btn" data-go="lab">👻 Lab: ${due.length} rule check-up${due.length > 1 ? 's' : ''} due</button>` : `<button class="btn" data-go="lab">🧪 Lab: spelling, punctuation &amp; grammar</button>`; })()}
+   <button class="btn" data-a="cross">🧩 Crossword${S.cross && S.cross.p ? ' (carry on)' : ''}</button>
    <button class="btn" data-a="wtest">📝 Written test (for a grown-up)</button>
    <details class="card"><summary>How it works</summary>
     <p>Each gremlin is a word. Train it through four rounds: <b>peek &amp; build</b>, <b>ghost letters</b>, <b>spot the saboteur</b>, and <b>listen &amp; write</b>.</p>
     <p>Spell it right from memory on <b>3 different days</b> and it's tamed. Tame the whole batch, beat the boss, and the next batch unlocks. Tamed gremlins sometimes ambush you later to check you still know them!</p><p>In <b>✨ Sentences</b>, use gremlin words in your own sentences, spelled from memory, for bonus stars. A tamed word spelled right there counts as a check-up.</p><p>Words learned with <b>flashcards</b> can be added in Settings. They count as tamed and join the check-ups.</p></details>`, 'home');
-  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ okNote: () => { delete S.allNote; save(); render(); }, wtest: () => { view = 'wtest'; render(); }, daily: () => startSession('daily'), checkup: () => startSession('checkup'), practice: () => startSession('practice'), boss: startBoss })[b.dataset.a]());
+  app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => ({ cross: () => { view = 'cross'; render(); }, okNote: () => { delete S.allNote; save(); render(); }, wtest: () => { view = 'wtest'; render(); }, daily: () => startSession('daily'), checkup: () => startSession('checkup'), practice: () => startSession('practice'), boss: startBoss })[b.dataset.a]());
 }
 
 /* ---------- shelf ---------- */
@@ -175,7 +176,7 @@ function settings() {
     <textarea id="backup" spellcheck="false">${esc(backupText())}</textarea>
     <button class="btn small" id="copyB">Copy backup</button> <button class="btn small" id="restoreB">Restore from the box above</button>
     <button class="btn small ghost" id="reset">Reset all progress…</button></div>
-   <p class="mute center">Word Gremlins · version 9 · works offline once installed</p>`, 'settings');
+   <p class="mute center">Word Gremlins · version 10 · works offline once installed</p>`, 'settings');
   $('#sSpeak').onchange = e => { s.speak = e.target.checked; save(); };
   $('#sRate').onchange = e => { s.rate = +e.target.value; save(); };
   $('#sSound').onchange = e => { s.sound = e.target.checked; save(); };
@@ -1244,10 +1245,215 @@ function markAllFlash(stamp) {
   updateBoss(); save(); return n;
 }
 
+/* ---------- crossword: puzzles built from her words, meanings as clues ---------- */
+let CW_MAX = 13; // widest/tallest grid that stays readable on a phone (15 for large)
+const CW_SIZES = { small: 8, medium: 12, large: 16 };
+function cwCandidates() {
+  const pool = LIST.filter((w, i) => (i < S.unlocked || P(w).mastered || P(w).flash) && /^[a-z]+$/.test(w.word) && w.word.length >= 3);
+  const due = new Set(dueChecks().map(w => w.word));
+  const score = w => { const p = P(w); return (due.has(w.word) ? 3 : 0) + (!p.mastered ? 2 : 0) + (p.misses ? 1 : 0) + Math.random() * 2.5; };
+  return pool.map(w => [w.word, score(w)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+}
+function cwAttempt(order, target) {
+  const grid = new Map(), dirs = new Map(), placed = [];
+  const K = (r, c) => r + ',' + c;
+  const bbox = () => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; grid.forEach((_, k) => { const [r, cc] = k.split(',').map(Number); a = Math.min(a, r); b = Math.max(b, r); c = Math.min(c, cc); d = Math.max(d, cc); }); return { r0: a, r1: b, c0: c, c1: d }; };
+  const put = (w, r, c, dir) => { const [dr, dc] = dir === 'a' ? [0, 1] : [1, 0]; for (let i = 0; i < w.length; i++) { const k = K(r + dr * i, c + dc * i); grid.set(k, w[i]); if (!dirs.has(k)) dirs.set(k, new Set()); dirs.get(k).add(dir); } placed.push({ w, r, c, dir }); };
+  const fits = (w, r, c, dir) => {
+    const [dr, dc] = dir === 'a' ? [0, 1] : [1, 0];
+    if (grid.has(K(r - dr, c - dc)) || grid.has(K(r + dr * w.length, c + dc * w.length))) return -1;
+    let cross = 0;
+    for (let i = 0; i < w.length; i++) {
+      const rr = r + dr * i, cc = c + dc * i, k = K(rr, cc), ch = grid.get(k);
+      if (ch !== undefined) { if (ch !== w[i] || dirs.get(k).has(dir)) return -1; cross++; }
+      else if (grid.has(K(rr + dc, cc + dr)) || grid.has(K(rr - dc, cc - dr))) return -1;
+    }
+    if (!cross) return -1;
+    const b = bbox(), r0 = Math.min(b.r0, r), c0 = Math.min(b.c0, c), r1 = Math.max(b.r1, r + dr * (w.length - 1)), c1 = Math.max(b.c1, c + dc * (w.length - 1));
+    if (r1 - r0 + 1 > CW_MAX || c1 - c0 + 1 > CW_MAX) return -1;
+    return cross;
+  };
+  const first = order.find(w => w.length <= CW_MAX); if (!first) return null;
+  put(first, 0, 0, 'a');
+  for (let pass = 0; pass < 2 && placed.length < target; pass++) {
+    for (const w of order) {
+      if (placed.length >= target) break;
+      if (w.length > CW_MAX || placed.some(p => p.w === w)) continue;
+      const opts = [];
+      grid.forEach((ch, k) => {
+        const [cr, cc] = k.split(',').map(Number);
+        for (let i = 0; i < w.length; i++) if (w[i] === ch) for (const dir of ['a', 'd']) {
+          if (dirs.get(k).has(dir)) continue;
+          const r = dir === 'd' ? cr - i : cr, c = dir === 'a' ? cc - i : cc, x = fits(w, r, c, dir);
+          if (x > 0) opts.push({ r, c, dir, x: x + Math.random() * 0.5 });
+        }
+      });
+      if (opts.length) { opts.sort((a, b) => b.x - a.x); const o = opts[0]; put(w, o.r, o.c, o.dir); }
+    }
+  }
+  const b = bbox();
+  return { words: placed.map(p => ({ ...p, r: p.r - b.r0, c: p.c - b.c0 })), rows: b.r1 - b.r0 + 1, cols: b.c1 - b.c0 + 1 };
+}
+function cwBuild(size) {
+  const target = CW_SIZES[size] || 12, cands = cwCandidates(); CW_MAX = size === 'large' ? 15 : size === 'small' ? 11 : 13;
+  if (cands.length < 3) return null;
+  let best = null;
+  for (let t = 0; t < 60; t++) {
+    const head = cands.slice(0, Math.min(cands.length, target * 3)), order = t < 30 ? head.slice() : shuffle(head);
+    if (t % 3 === 0) order.sort((a, b) => b.length - a.length + (Math.random() - 0.5) * 6);
+    const res = cwAttempt(order, target); if (!res) continue;
+    const sc = res.words.length * 1000 - res.rows * res.cols - Math.abs(res.rows - res.cols) * 4;
+    if (!best || sc > best.sc) best = { ...res, sc };
+    if (res.words.length >= target && t > 12) break;
+  }
+  if (!best) return null;
+  // number the starts in reading order
+  const starts = [...new Set(best.words.map(w => w.r * 100 + w.c))].sort((a, b) => a - b);
+  best.words.forEach(w => { w.num = starts.indexOf(w.r * 100 + w.c) + 1; });
+  best.words.sort((a, b) => a.num - b.num || (a.dir < b.dir ? -1 : 1));
+  delete best.sc;
+  return best;
+}
+const cwCells = w => { const [dr, dc] = w.dir === 'a' ? [0, 1] : [1, 0]; return [...w.w].map((ch, i) => (w.r + dr * i) + ',' + (w.c + dc * i)); };
+const cwClue = w => MEANINGS[w.w] ? MEANINGS[w.w] : (BY[w.w] && BY[w.w].hint) || `Listen to the word (it starts with ${w.w[0]})`;
+let cw = null; // { p, e: entries, h: helped word indexes, cur: {k, i} }
+function cwNew(size) {
+  const p = cwBuild(size); if (!p) return false;
+  cw = { p, e: {}, h: [], size, cur: null, done: false };
+  S.cross = { p, e: {}, h: [], size }; save(); return true;
+}
+function crossView() {
+  if (!cw && S.cross && S.cross.p && !S.cross.done) cw = { p: S.cross.p, e: S.cross.e || {}, h: S.cross.h || [], size: S.cross.size || 'medium', cur: null, done: false };
+  if (!cw) return crossSetup();
+  crossPlay();
+}
+function crossSetup() {
+  const n = cwCandidates().length;
+  shell(`<h1>🧩 Crossword</h1><p class="sub">A new puzzle every time, made from her gremlin words. The clues are the words' meanings, so she has to work out the word and spell it from memory.</p>
+   <div class="card"><b>Size</b>
+    ${Object.entries(CW_SIZES).map(([k, v], i) => `<label class="wtopt"><input type="radio" name="cws" value="${k}" ${k === ((cw && cw.size) || 'medium') ? 'checked' : ''}><span><b>${cap(k)}</b> · about ${v} words</span></label>`).join('')}
+    <p class="sub" style="margin:4px 0 0">Words that are due a check-up or still in training are picked first. ${n} words available.</p></div>
+   <button class="btn primary" id="cwGo" ${n >= 3 ? '' : 'disabled'}>Make a crossword</button>`, 'home');
+  $('#cwGo').onclick = () => { if (cwNew(document.querySelector('[name=cws]:checked').value)) crossPlay(); };
+}
+function cwSave() { S.cross = { p: cw.p, e: cw.e, h: cw.h, size: cw.size, done: cw.done }; save(); }
+function cwWordsAt(k) { return cw.p.words.map((w, i) => cwCells(w).includes(k) ? i : -1).filter(i => i >= 0); }
+function crossPlay() {
+  const p = cw.p, letters = {}, nums = {};
+  p.words.forEach(w => { cwCells(w).forEach((k, i) => { letters[k] = w.w[i]; }); nums[w.r + ',' + w.c] = w.num; });
+  const clues = d => p.words.map((w, i) => [w, i]).filter(([w]) => w.dir === d).map(([w, i]) => `<li data-ci="${i}"><b>${w.num}</b> ${esc(cwClue(w))} <span class="mute">(${w.w.length})</span></li>`).join('');
+  let cells = '';
+  for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) {
+    const k = r + ',' + c;
+    cells += letters[k] ? `<div class="cwc">${nums[k] ? `<span class="cwn">${nums[k]}</span>` : ''}<input data-k="${k}" maxlength="2" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Square ${r + 1}, ${c + 1}" value="${esc((cw.e[k] || '').toUpperCase())}"></div>` : '<div class="cwx"></div>';
+  }
+  app.innerHTML = `<main class="cwmain"><div class="top"><button class="x" id="cwBack" aria-label="Back">←</button><div class="meta">🧩 Crossword · ${p.words.length} words</div><div class="chip">⭐ ${S.stars}</div></div>
+   <div class="cwbar" id="cwBar"><span id="cwClue">Tap a square or a clue to start.</span>${canSpeak() ? '<button class="btn small" id="cwSay" aria-label="Hear the word">🔊</button>' : ''}</div>
+   <div class="cwgrid" style="--cols:${p.cols}">${cells}</div>
+   <div class="row cwtools"><button class="btn small" id="cwCheck">✔ Check</button><button class="btn small" id="cwHint">💡 Reveal a letter</button><button class="btn small ghost" id="cwReveal">Show answers</button></div>
+   <p class="mute" style="font-size:14px;margin:2px 0 10px">Check marks wrong letters in red. Words she needed help with come back for a check-up.</p>
+   <div class="cwclues"><div><h3>Across</h3><ol>${clues('a')}</ol></div><div><h3>Down</h3><ol>${clues('d')}</ol></div></div>
+   <button class="btn" id="cwPrint">🖨 Print the puzzle and answers</button>
+   <button class="btn" id="cwCopy">📋 Copy the clues and answers</button>
+   <button class="btn ghost" id="cwNewBtn">🔄 A different crossword</button>
+   <textarea id="cwBox" hidden readonly></textarea>
+   <div class="printonly">${cwPrintHTML(letters, nums)}</div></main>`;
+  window.scrollTo(0, 0);
+  const inp = k => document.querySelector(`.cwgrid input[data-k="${k}"]`);
+  const select = (k, wi) => {
+    const ws = cwWordsAt(k); if (!ws.length) return;
+    if (wi === undefined || !ws.includes(wi)) wi = cw.cur && ws.includes(cw.cur.i) ? cw.cur.i : ws[0];
+    cw.cur = { k, i: wi };
+    document.querySelectorAll('.cwc').forEach(x => x.classList.remove('on', 'at'));
+    cwCells(p.words[wi]).forEach(kk => inp(kk).parentNode.classList.add('on'));
+    inp(k).parentNode.classList.add('at');
+    document.querySelectorAll('.cwclues li').forEach(li => li.classList.toggle('on', +li.dataset.ci === wi));
+    const w = p.words[wi];
+    $('#cwClue').innerHTML = `<b>${w.num} ${w.dir === 'a' ? 'across' : 'down'}</b> · ${esc(cwClue(w))} <span class="mute">(${w.w.length})</span>`;
+  };
+  const move = step => { const cs = cwCells(p.words[cw.cur.i]), j = cs.indexOf(cw.cur.k) + step; if (j >= 0 && j < cs.length) { inp(cs[j]).focus(); select(cs[j], cw.cur.i); } };
+  document.querySelectorAll('.cwgrid input').forEach(el => {
+    const k = el.dataset.k;
+    el.onfocus = () => { if (!cw.cur || cw.cur.k !== k) select(k); el.select(); };
+    el.onclick = () => { if (cw.cur && cw.cur.k === k) { const ws = cwWordsAt(k); if (ws.length > 1) select(k, ws.find(i => i !== cw.cur.i)); } setTimeout(() => el.select(), 0); };
+    const setLetter = ch => {
+      el.value = ch.toUpperCase(); el.parentNode.classList.remove('bad');
+      if (ch) { cw.e[k] = ch.toLowerCase(); cwSave(); if (cw.cur) move(1); cwComplete(); } else { delete cw.e[k]; cwSave(); }
+    };
+    el.oninput = () => { // phone keyboards: work out which letter is new, wherever the cursor was
+      const old = (cw.e[k] || '').toUpperCase(), v = el.value.toUpperCase().replace(/[^A-Z]/g, '');
+      const fresh = old && v.length > 1 ? v.replace(old, '') : v;
+      setLetter((fresh.slice(-1) || v.slice(-1) || '').toLowerCase());
+    };
+    el.onkeydown = e => {
+      if (/^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setLetter(e.key.toLowerCase()); return; }
+      if (e.key === 'Backspace' && !el.value && cw.cur) { e.preventDefault(); const cs = cwCells(p.words[cw.cur.i]), j = cs.indexOf(k); if (j > 0) { const kk = cs[j - 1]; delete cw.e[kk]; inp(kk).value = ''; cwSave(); inp(kk).focus(); select(kk, cw.cur.i); } }
+      const arrows = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
+      if (arrows[e.key]) { e.preventDefault(); const [r, c] = k.split(',').map(Number), [dr, dc] = arrows[e.key], kk = (r + dr) + ',' + (c + dc); if (inp(kk)) { inp(kk).focus(); const want = cwWordsAt(kk).find(i => p.words[i].dir === (dr ? 'd' : 'a')); select(kk, want); } }
+    };
+  });
+  document.querySelectorAll('.cwclues li').forEach(li => li.onclick = () => { const w = p.words[+li.dataset.ci], cs = cwCells(w), k = cs.find(kk => !cw.e[kk]) || cs[0]; inp(k).focus(); select(k, +li.dataset.ci); });
+  if ($('#cwSay')) $('#cwSay').onclick = () => { if (cw.cur) speak(p.words[cw.cur.i].w); };
+  $('#cwCheck').onclick = () => {
+    let wrong = 0;
+    Object.entries(cw.e).forEach(([k, v]) => { if (v !== letters[k]) { inp(k).parentNode.classList.add('bad'); wrong++; cwWordsAt(k).forEach(i => { if (!cw.h.includes(i)) cw.h.push(i); }); } });
+    cwSave(); $('#cwCheck').textContent = wrong ? `✔ Check (${wrong} to fix)` : '✔ All correct so far';
+  };
+  $('#cwHint').onclick = () => {
+    if (!cw.cur) return; const cs = cwCells(p.words[cw.cur.i]), k = cs.find(kk => cw.e[kk] !== letters[kk]) || cw.cur.k;
+    cw.e[k] = letters[k]; inp(k).value = letters[k].toUpperCase(); inp(k).parentNode.classList.remove('bad'); inp(k).parentNode.classList.add('rev');
+    cwWordsAt(k).forEach(i => { if (!cw.h.includes(i)) cw.h.push(i); }); cwSave(); cwComplete();
+  };
+  $('#cwReveal').onclick = () => {
+    const b = $('#cwReveal'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Tap again to show all the answers'; return; }
+    p.words.forEach((w, i) => { if (cwCells(w).some(k => cw.e[k] !== letters[k]) && !cw.h.includes(i)) cw.h.push(i); });
+    Object.keys(letters).forEach(k => { cw.e[k] = letters[k]; }); cwFinish();
+  };
+  $('#cwBack').onclick = () => { view = 'home'; render(); };
+  $('#cwNewBtn').onclick = () => { cw = null; S.cross = null; save(); crossSetup(); };
+  $('#cwPrint').onclick = () => { try { window.print(); } catch (e) { } };
+  $('#cwCopy').onclick = () => {
+    const list = d => p.words.filter(w => w.dir === d).map(w => `${w.num}. ${cwClue(w)} (${w.w.length})`).join('\n');
+    const txt = `Crossword, ${today()}\n\nACROSS\n${list('a')}\n\nDOWN\n${list('d')}\n\nANSWERS\n` + p.words.map(w => `${w.num} ${w.dir === 'a' ? 'across' : 'down'}: ${w.w}`).join('\n');
+    const box = $('#cwBox'); box.hidden = false; box.value = txt; box.select();
+    try { navigator.clipboard.writeText(txt).then(() => { $('#cwCopy').textContent = '✔ Copied'; }); } catch (e) { }
+  };
+}
+function cwPrintHTML(letters, nums) {
+  const p = cw.p, grid = fill => { let h = `<div class="pgrid" style="--cols:${p.cols}">`; for (let r = 0; r < p.rows; r++) for (let c = 0; c < p.cols; c++) { const k = r + ',' + c; h += letters[k] ? `<div class="pc">${nums[k] ? `<span>${nums[k]}</span>` : ''}${fill ? letters[k].toUpperCase() : ''}</div>` : '<div class="px"></div>'; } return h + '</div>'; };
+  const list = d => p.words.filter(w => w.dir === d).map(w => `<li><b>${w.num}</b> ${esc(cwClue(w))} (${w.w.length})</li>`).join('');
+  return `<div class="sheet"><h2>Crossword</h2><p>Name: ______________________ &nbsp; Date: ____________</p>${grid(false)}<div class="pclues"><div><h3>Across</h3><ol>${list('a')}</ol></div><div><h3>Down</h3><ol>${list('d')}</ol></div></div></div>
+   <div class="sheet key"><h2>Answers</h2>${grid(true)}</div>`;
+}
+function cwComplete() {
+  const p = cw.p; let all = true;
+  p.words.forEach(w => cwCells(w).forEach((k, i) => { if (cw.e[k] !== w.w[i]) all = false; }));
+  if (all) setTimeout(cwFinish, 300);
+}
+function cwFinish() {
+  if (cw.done) return; cw.done = true;
+  const t = today(), solo = [], helped = [];
+  cw.p.words.forEach((w, i) => {
+    const W = BY[w.w]; if (!W) return; const p = P(W);
+    if (cw.h.includes(i)) { helped.push(W); p.misses = (p.misses || 0) + 1; if (p.mastered) p.lastSeen = ''; }
+    else { solo.push(W); if (p.mastered) p.lastSeen = t; }
+  });
+  const stars = solo.length * 2 + (helped.length ? 0 : 10); S.stars += stars;
+  S.cross = null; updateBoss(); save();
+  const chips = l => `<div class="reveal">${l.map(w => `<span class="chip">${w.emoji} ${esc(w.word)}</span>`).join('')}</div>`;
+  app.innerHTML = `<main class="center"><div class="gr">${helped.length ? '🧩' : '🏆'}</div><h1>${helped.length ? 'Crossword finished!' : 'Solved with no help!'}</h1><p class="mute">+${stars} ⭐${helped.length ? '' : ' (including a 10-star bonus)'}</p>
+   ${solo.length ? `<div class="card"><b>Solved on her own</b>: tamed words count as a check-up${chips(solo)}</div>` : ''}
+   ${helped.length ? `<div class="card"><b>Needed some help</b>: these will come back for a check-up soon${chips(helped)}</div>` : ''}
+   <button class="btn primary" id="cwMore">Another crossword</button><button class="btn" id="cwHome">Done</button></main>`;
+  if (!helped.length) confetti(['🧩', '⭐', '🏆']);
+  $('#cwMore').onclick = () => { const s = cw.size; cw = null; if (cwNew(s)) crossPlay(); else crossSetup(); };
+  $('#cwHome').onclick = () => { cw = null; view = 'home'; render(); };
+}
+
 /* ---------- boot ---------- */
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
 load(); buildList(); updateBoss(); if (!S.allFlash100) markAllFlash('allFlash100'); save(); render();
-window.SG = { state: () => S, cur: () => curQ, list: () => LIST, lab: () => lab, packs: PACKS };
+window.SG = { state: () => S, cur: () => curQ, list: () => LIST, lab: () => lab, packs: PACKS, cw: () => cw, cwBuild };
 if ('serviceWorker' in navigator) {
   // When a new version takes over, reload once so it shows straight away.
   let reloaded = false;
